@@ -23,7 +23,7 @@ class InstagramBlockService {
         'tempUnlockRemainingSeconds': 0,
         'remainingDays': 0,
         'attemptCount': 0,
-        'lockDurationDays': 17,
+        'lockDurationDays': 30,
       };
     }
   }

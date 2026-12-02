@@ -51,14 +51,19 @@ class IncognitoController {
     try {
       final quote = await QuotesLoader.instance.getQuoteForBlockedApp('chrome');
       _currentQuote = quote;
-      _isOverlayShown = true;
 
-      await OverlayService.instance.showQuoteOverlay(
+      final shown = await OverlayService.instance.showQuoteOverlay(
         quote: quote.text,
         author: quote.author,
         category: quote.category,
         source: 'chrome_incognito',
       );
+
+      if (!shown) {
+        _currentQuote = null;
+        return;
+      }
+      _isOverlayShown = true;
 
       developer.log('IncognitoController: overlay shown for ${quote.author}');
     } catch (e, st) {

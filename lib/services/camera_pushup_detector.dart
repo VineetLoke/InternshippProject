@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui' show Size;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,8 @@ class CameraPushupDetector {
   bool _isRunning = false;
   bool _isInitialized = false;
   bool _isProcessing = false;
+  bool _isDisposed = false;
+  Future<void>? _processingFuture;
 
   RepState _repState = RepState.idle;
   static const double _downThreshold = 90.0;
@@ -38,8 +41,13 @@ class CameraPushupDetector {
 
   Future<bool> initialize() async {
     if (_isInitialized) return true;
+    _isDisposed = false;
     try {
       final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        debugPrint('CameraPushupDetector: no cameras available');
+        return false;
+      }
       final camera = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
@@ -60,39 +68,55 @@ class CameraPushupDetector {
       return true;
     } catch (e) {
       debugPrint('CameraPushupDetector: init error — $e');
+      await _disposeCameraResources();
       return false;
     }
   }
 
-  void startDetection() {
-    if (!_isInitialized || _cameraController == null) return;
-    if (_isRunning) return;
-    _isRunning = true;
-    _cameraController!.startImageStream(_processImage);
-    debugPrint('CameraPushupDetector: detection started');
+  Future<bool> startDetection() async {
+    if (!_isInitialized || _cameraController == null || _poseDetector == null) {
+      return false;
+    }
+    if (_isRunning) return true;
+    try {
+      await _cameraController!.startImageStream(_processImage);
+      _isRunning = true;
+      debugPrint('CameraPushupDetector: detection started');
+      return true;
+    } catch (e) {
+      _isRunning = false;
+      debugPrint('CameraPushupDetector: stream start error — $e');
+      return false;
+    }
   }
 
   void _processImage(CameraImage image) {
-    if (_poseDetector == null || _isProcessing) return;
+    if (_poseDetector == null || !_isRunning || _isDisposed || _isProcessing) return;
     _isProcessing = true;
     _imageSize = Size(image.width.toDouble(), image.height.toDouble());
+    _processingFuture = _processFrame(image);
+  }
+
+  Future<void> _processFrame(CameraImage image) async {
     try {
       final inputImage = _buildInputImage(image);
-      if (inputImage == null) { _isProcessing = false; return; }
+      if (inputImage == null || _poseDetector == null || _isDisposed) return;
 
-      _poseDetector!.processImage(inputImage).then((poses) {
-        if (poses.isNotEmpty) {
-          _poseController.add(poses.first);
-          _processPose(poses.first);
-        } else {
-          _poseController.add(null);
-        }
-        _isProcessing = false;
-      }).catchError((_) {
-        _isProcessing = false;
-      });
-    } catch (_) {
+      final poses = await _poseDetector!.processImage(inputImage);
+      if (_isDisposed) return;
+      if (poses.isNotEmpty) {
+        _poseController.add(poses.first);
+        _processPose(poses.first);
+      } else {
+        _poseController.add(null);
+      }
+    } catch (e) {
+      // A malformed frame or transient ML Kit error must not terminate the
+      // camera stream. The next frame will be processed normally.
+      debugPrint('CameraPushupDetector: frame processing error — $e');
+    } finally {
       _isProcessing = false;
+      _processingFuture = null;
     }
   }
 
@@ -119,7 +143,11 @@ class CameraPushupDetector {
     for (int row = 0; row < height; row++) {
       final rowStart = row * yPlane.bytesPerRow;
       for (int col = 0; col < width; col++) {
-        nv21[yIndex++] = yPlane.bytes[rowStart + col];
+        final sourceIndex = rowStart + col * (yPlane.bytesPerPixel ?? 1);
+        if (sourceIndex >= yPlane.bytes.length || yIndex >= nv21.length) {
+          return null;
+        }
+        nv21[yIndex++] = yPlane.bytes[sourceIndex];
       }
     }
 
@@ -133,8 +161,12 @@ class CameraPushupDetector {
       final uvWidth = width ~/ 2;
       for (int row = 0; row < uvHeight; row++) {
         for (int col = 0; col < uvWidth; col++) {
-          final uIdx = row * uPlane.bytesPerRow + col * uPlane.bytesPerPixel!;
-          final vIdx = row * vPlane.bytesPerRow + col * vPlane.bytesPerPixel!;
+          final uIdx = row * uPlane.bytesPerRow + col * (uPlane.bytesPerPixel ?? 1);
+          final vIdx = row * vPlane.bytesPerRow + col * (vPlane.bytesPerPixel ?? 1);
+          if (uIdx >= uPlane.bytes.length || vIdx >= vPlane.bytes.length ||
+              uvIndex + 1 >= nv21.length) {
+            return null;
+          }
           nv21[uvIndex++] = vPlane.bytes[vIdx]; // V first in NV21
           nv21[uvIndex++] = uPlane.bytes[uIdx]; // then U
         }
@@ -147,7 +179,7 @@ class CameraPushupDetector {
       for (int row = 0; row < uvHeight; row++) {
         final rowStart = row * vuPlane.bytesPerRow;
         for (int col = 0; col < width; col++) {
-          if (rowStart + col < vuPlane.bytes.length) {
+          if (rowStart + col < vuPlane.bytes.length && uvIndex < nv21.length) {
             nv21[uvIndex++] = vuPlane.bytes[rowStart + col];
           }
         }
@@ -242,20 +274,33 @@ class CameraPushupDetector {
     _countController.add(0);
   }
 
-  void stopDetection() {
+  Future<void> stopDetection() async {
     _isRunning = false;
-    _isProcessing = false;
-    try { _cameraController?.stopImageStream(); } catch (_) {}
+    try {
+      if (_cameraController?.value.isStreamingImages == true) {
+        await _cameraController!.stopImageStream();
+      }
+    } catch (e) {
+      debugPrint('CameraPushupDetector: stream stop error — $e');
+    }
   }
 
   Future<void> dispose() async {
-    stopDetection();
+    _isDisposed = true;
+    await stopDetection();
+    try {
+      await _processingFuture;
+    } catch (_) {}
+    await _disposeCameraResources();
+    await _countController.close();
+    await _poseController.close();
+  }
+
+  Future<void> _disposeCameraResources() async {
     await _poseDetector?.close();
     _poseDetector = null;
     await _cameraController?.dispose();
     _cameraController = null;
     _isInitialized = false;
-    await _countController.close();
-    await _poseController.close();
   }
 }

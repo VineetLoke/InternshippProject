@@ -13,7 +13,7 @@ class BlockedAppStatus {
     this.tempUnlockRemainingSeconds = 0,
     this.remainingDays = 0,
     this.attemptCount = 0,
-    this.lockDurationDays = 17,
+    this.lockDurationDays = 30,
   });
 
   factory BlockedAppStatus.fromMap(Map<String, dynamic> map) {
@@ -23,7 +23,7 @@ class BlockedAppStatus {
       tempUnlockRemainingSeconds: (map['tempUnlockRemainingSeconds'] ?? 0) as int,
       remainingDays: (map['remainingDays'] ?? 0) as int,
       attemptCount: (map['attemptCount'] ?? 0) as int,
-      lockDurationDays: (map['lockDurationDays'] ?? 17) as int,
+      lockDurationDays: (map['lockDurationDays'] ?? 30) as int,
     );
   }
 

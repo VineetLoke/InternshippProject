@@ -53,7 +53,14 @@ class _SetupScreenState extends State<SetupScreen> {
     }
 
     // Initialize lock
-    await lockProvider.initializeLock();
+    final lockInitialized = await lockProvider.initializeLock();
+    if (!lockInitialized) {
+      if (mounted) {
+        _showSnackBar('Could not activate the lock. Please try again.');
+        setState(() => _isLoading = false);
+      }
+      return;
+    }
 
     if (mounted) {
       Navigator.of(context).pushReplacementNamed('/home');

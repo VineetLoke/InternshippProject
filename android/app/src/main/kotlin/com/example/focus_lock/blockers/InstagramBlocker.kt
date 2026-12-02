@@ -33,8 +33,7 @@ object InstagramBlocker {
     private const val KEY_TEMP_UNLOCK_START = "ig_temp_unlock_start"
     private const val KEY_ATTEMPT_COUNT = "ig_attempt_count"
 
-    private const val LOCK_DURATION_DAYS = 17
-    private const val LOCK_DURATION_MS = LOCK_DURATION_DAYS.toLong() * 24 * 60 * 60 * 1000
+    private const val LOCK_DURATION_DAYS = 30
     private const val TEMP_UNLOCK_DURATION_MS = 10L * 60 * 1000  // 10 minutes
     private const val OVERLAY_DISPLAY_MS = 5000L                 // 5 seconds before force close
     private const val BACK_PRESS_COUNT = 6

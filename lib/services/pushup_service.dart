@@ -46,7 +46,7 @@ class PushupService {
 
   Future<bool> _startCameraDetection() async {
     try {
-      _cameraDetector?.dispose();
+      await _cameraDetector?.dispose();
       _cameraDetector = CameraPushupDetector();
 
       final initialized = await _cameraDetector!.initialize();
@@ -57,7 +57,12 @@ class PushupService {
         _controller.add(count);
       });
 
-      _cameraDetector!.startDetection();
+      final started = await _cameraDetector!.startDetection();
+      if (!started) {
+        await _cameraDetector!.dispose();
+        _cameraDetector = null;
+        return false;
+      }
       _lastCount = 0;
       return true;
     } catch (e) {
@@ -90,7 +95,7 @@ class PushupService {
 
   Future<void> stop() async {
     if (_mode == DetectionMode.camera) {
-      _cameraDetector?.stopDetection();
+      await _cameraDetector?.stopDetection();
     } else {
       await _subscription?.cancel();
       _subscription = null;
@@ -144,10 +149,10 @@ class PushupService {
     }
   }
 
-  void dispose() {
-    _subscription?.cancel();
-    _cameraDetector?.dispose();
+  Future<void> dispose() async {
+    await _subscription?.cancel();
+    await _cameraDetector?.dispose();
     _cameraDetector = null;
-    _controller.close();
+    await _controller.close();
   }
 }

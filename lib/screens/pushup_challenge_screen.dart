@@ -190,13 +190,13 @@ class _PushupChallengeScreenState extends State<PushupChallengeScreen> {
     }
   }
 
-  Future<void> _stopDetection() async {
+  Future<void> _stopDetection({bool updateUi = true}) async {
     await _countSub?.cancel();
     await _poseSub?.cancel();
     _countSub = null;
     _poseSub = null;
     await _pushupService.stop();
-    setState(() => _isDetecting = false);
+    if (updateUi && mounted) setState(() => _isDetecting = false);
   }
 
   Future<void> _onChallengeComplete() async {
@@ -247,8 +247,10 @@ class _PushupChallengeScreenState extends State<PushupChallengeScreen> {
 
   @override
   void dispose() {
-    _stopDetection();
-    _pushupService.dispose();
+    unawaited(() async {
+      await _stopDetection(updateUi: false);
+      await _pushupService.dispose();
+    }());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }

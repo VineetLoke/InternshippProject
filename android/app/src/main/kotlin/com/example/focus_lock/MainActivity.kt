@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.focus_lock.controllers.DisciplineState
 import com.example.focus_lock.services.ChromeIncognitoPolicy
@@ -53,6 +54,8 @@ class MainActivity : FlutterActivity() {
         private const val REDDIT_DAILY_LIMIT_MS = 60L * 60L * 1000L
         private const val PUSHUP_REWARD_MS = 10L * 60L * 1000L  // 10 minutes
         private const val PUSHUPS_REQUIRED = 100
+        private const val UNLOCK_NOTIFICATION_CHANNEL = "focus_lock_unlocks"
+        private const val UNLOCK_NOTIFICATION_ID = 1201
     }
 
     private var serviceStarted = false
@@ -396,6 +399,34 @@ class MainActivity : FlutterActivity() {
                             result.error("HIDE_ERROR", e.message, null)
                         }
                     }
+                    "showUnlockNotification" -> {
+                        showUnlockNotification(
+                            call.argument<String>("appName") ?: "App",
+                            call.argument<Int>("remainingSeconds") ?: 0,
+                        )
+                        result.success(true)
+                    }
+                    "showBlockedAppNotification" -> {
+                        showSimpleNotification(
+                            "FocusLock blocked an app",
+                            "${call.argument<String>("appName") ?: "App"} is currently locked",
+                            UNLOCK_NOTIFICATION_ID + 1,
+                        )
+                        result.success(true)
+                    }
+                    "showUnlockExpiredNotification" -> {
+                        showSimpleNotification(
+                            "Temporary access expired",
+                            "${call.argument<String>("appName") ?: "App"} is locked again",
+                            UNLOCK_NOTIFICATION_ID + 2,
+                        )
+                        result.success(true)
+                    }
+                    "dismissUnlockNotification" -> {
+                        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                        manager.cancel(UNLOCK_NOTIFICATION_ID)
+                        result.success(true)
+                    }
                     "isChromeIncognito" -> {
                         val isIncognito = AccessibilityMonitor.currentState == DisciplineState.CHROME_INCOGNITO_BLOCKED
                         result.success(isIncognito)
@@ -474,6 +505,58 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun showUnlockNotification(appName: String, remainingSeconds: Int) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(
+                    UNLOCK_NOTIFICATION_CHANNEL,
+                    "Temporary unlocks",
+                    android.app.NotificationManager.IMPORTANCE_LOW,
+                )
+            )
+        }
+        val minutes = remainingSeconds / 60
+        val seconds = remainingSeconds % 60
+        val text = if (minutes > 0) "$minutes min ${seconds}s remaining" else "$seconds seconds remaining"
+        manager.notify(
+            UNLOCK_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, UNLOCK_NOTIFICATION_CHANNEL)
+                .setSmallIcon(com.example.focus_lock.R.mipmap.ic_launcher)
+                .setContentTitle("$appName temporary access")
+                .setContentText(text)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build(),
+        )
+    }
+
+    private fun showSimpleNotification(title: String, text: String, id: Int) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        manager.cancel(UNLOCK_NOTIFICATION_ID)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(
+                    UNLOCK_NOTIFICATION_CHANNEL,
+                    "Temporary unlocks",
+                    android.app.NotificationManager.IMPORTANCE_LOW,
+                )
+            )
+        }
+        manager.notify(
+            id,
+            NotificationCompat.Builder(this, UNLOCK_NOTIFICATION_CHANNEL)
+                .setSmallIcon(com.example.focus_lock.R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build(),
+        )
+    }
+
     // ── Accessibility check ───────────────────────────────────────────
 
     private fun isOurAccessibilityServiceEnabled(): Boolean {
@@ -488,7 +571,7 @@ class MainActivity : FlutterActivity() {
             Log.d(TAG, "Enabled services: $enabledServices")
 
             TextUtils.SimpleStringSplitter(':').apply { setString(enabledServices) }
-                .any { componentString ->
+                .asSequence().any { componentString ->
                     val component = ComponentName.unflattenFromString(componentString)
                     component == expected
                 }

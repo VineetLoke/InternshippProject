@@ -43,7 +43,7 @@ class OverlayService {
   /// Passes the real [quote], [author], and [category] to the native
   /// [LockScreenOverlay] so the user sees the actual quote text instead
   /// of a hardcoded message.
-  Future<void> showQuoteOverlay({
+  Future<bool> showQuoteOverlay({
     required String quote,
     required String author,
     required String category,
@@ -51,7 +51,7 @@ class OverlayService {
   }) async {
     if (_isOverlayShown) {
       developer.log('OverlayService: overlay already shown, skipping');
-      return;
+      return true;
     }
 
     try {
@@ -61,7 +61,7 @@ class OverlayService {
         final hasPerm = await hasPermission();
         if (!hasPerm) {
           developer.log('OverlayService: overlay permission not granted');
-          return;
+          return false;
         }
         final shortQuote =
             quote.length > 60 ? '${quote.substring(0, 57)}...' : quote;
@@ -87,6 +87,7 @@ class OverlayService {
 
       _isOverlayShown = true;
       developer.log('OverlayService: quote overlay shown');
+      return true;
     } catch (e, st) {
       developer.log('OverlayService: error showing overlay: $e', stackTrace: st);
       _isOverlayShown = false;

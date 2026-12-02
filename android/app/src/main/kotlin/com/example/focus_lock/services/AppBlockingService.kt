@@ -63,7 +63,7 @@ class AppBlockingService : Service() {
         val expected = android.content.ComponentName(this, AccessibilityMonitor::class.java)
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         return TextUtils.SimpleStringSplitter(':').apply { setString(enabled) }
-            .any { android.content.ComponentName.unflattenFromString(it) == expected }
+            .asSequence().any { android.content.ComponentName.unflattenFromString(it) == expected }
     }
 
     override fun onDestroy() {

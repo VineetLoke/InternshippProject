@@ -32,10 +32,11 @@ class LockStateProvider extends ChangeNotifier {
   bool get stepChallengeComplete => _stepChallengeComplete;
 
   /// Initialize lock state
-  Future<void> initializeLock() async {
-    await _appBlockService.initializeLock();
+  Future<bool> initializeLock() async {
+    final initialized = await _appBlockService.initializeLock();
     await updateLockStatus();
     notifyListeners();
+    return initialized && _isLocked;
   }
 
   /// Update lock status from service — also reloads persisted password flag.
