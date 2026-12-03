@@ -3,7 +3,6 @@ package com.example.focus_lock.services
 import android.app.Service
 import android.content.Intent
 import android.provider.Settings
-import android.text.TextUtils
 import android.os.IBinder
 import android.util.Log
 import java.util.Timer
@@ -62,8 +61,8 @@ class AppBlockingService : Service() {
     private fun isAccessibilityEnabled(): Boolean {
         val expected = android.content.ComponentName(this, AccessibilityMonitor::class.java)
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-        return TextUtils.SimpleStringSplitter(':').apply { setString(enabled) }
-            .asSequence().any { android.content.ComponentName.unflattenFromString(it) == expected }
+        return enabled.split(':')
+            .any { android.content.ComponentName.unflattenFromString(it) == expected }
     }
 
     override fun onDestroy() {

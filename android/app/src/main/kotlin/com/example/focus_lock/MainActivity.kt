@@ -11,7 +11,6 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import android.text.TextUtils
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -570,8 +569,8 @@ class MainActivity : FlutterActivity() {
             Log.d(TAG, "Expected component: ${expected.flattenToString()}")
             Log.d(TAG, "Enabled services: $enabledServices")
 
-            TextUtils.SimpleStringSplitter(':').apply { setString(enabledServices) }
-                .asSequence().any { componentString ->
+            enabledServices.split(':')
+                .any { componentString ->
                     val component = ComponentName.unflattenFromString(componentString)
                     component == expected
                 }
